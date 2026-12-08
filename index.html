@@ -1,0 +1,335 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>BTC SMC — Bitstamp Agent v4</title>
+<style>
+:root{--bg:#0f1218;--panel:#171b24;--line:#262c39;--tx:#e6e9ef;--mut:#8a93a6;--g:#26c281;--r:#ef5350;--o:#f0a030}
+*{box-sizing:border-box}html,body{height:100%;margin:0}
+body{background:var(--bg);color:var(--tx);font:14px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;display:flex;flex-direction:column}
+header{display:flex;align-items:center;gap:12px;padding:10px 14px;background:var(--panel);border-bottom:1px solid var(--line);position:relative}
+.logo{width:34px;height:34px;border-radius:50%;background:#f7931a;display:grid;place-items:center;font-weight:800;color:#fff;font-size:18px}
+.ttl b{display:block;font-size:15px}.ttl span{color:var(--mut);font-size:12px;display:flex;align-items:center;gap:6px}
+.dot{width:8px;height:8px;border-radius:50%;background:#666;display:inline-block}.dot.ok{background:var(--g)}.dot.err{background:var(--r)}
+.sp{flex:1}.price{font-weight:700;font-size:17px;font-variant-numeric:tabular-nums}
+.chip{font-size:12px;padding:3px 9px;border-radius:999px;border:1px solid var(--line);color:var(--mut)}
+.chip.up{color:var(--g);border-color:rgba(38,194,129,.5)}.chip.down{color:var(--r);border-color:rgba(239,83,80,.5)}
+button{font:inherit}.ic{background:transparent;border:1px solid var(--line);color:var(--tx);border-radius:8px;padding:6px 10px;cursor:pointer}
+.ic:hover{background:#1f2533}.ic.on{background:#243049;border-color:#3b5280}
+main{flex:1;display:flex;min-height:0}#chat{flex:1;display:flex;flex-direction:column;min-width:0}
+#log{flex:1;overflow-y:auto;padding:14px;display:flex;flex-direction:column;gap:10px}
+#chartwrap{display:none;flex:1.6;border-left:1px solid var(--line);min-width:0}
+body.chart #chartwrap{display:block}body.chart #chat{flex:1;max-width:540px}#tvchart{height:100%;width:100%}
+.msg{max-width:580px;background:var(--panel);border:1px solid var(--line);border-left:4px solid var(--mut);border-radius:12px;padding:10px 12px}
+.msg.long{border-left-color:var(--g)}.msg.short{border-left-color:var(--r)}.msg.sweep{border-left-color:var(--o)}.msg.cancel,.msg.info{opacity:.85}
+.time{float:right;color:var(--mut);font-size:11px;margin-left:10px}.row{margin:2px 0}.lb{color:var(--mut)}
+.verdict{margin-top:8px;display:inline-block;font-weight:800;letter-spacing:.6px;padding:4px 12px;border-radius:8px;background:#222836}
+.long .verdict{background:rgba(38,194,129,.18);color:var(--g)}.short .verdict{background:rgba(239,83,80,.18);color:var(--r)}.sweep .verdict{background:rgba(240,160,48,.16);color:var(--o)}
+.meta{color:var(--mut);font-size:12px;margin-top:8px}.sep{text-align:center;color:var(--mut);font-size:12px;margin:4px 0}
+footer{padding:8px 14px;border-top:1px solid var(--line);color:var(--mut);font-size:12px;display:flex;gap:10px;align-items:center;background:var(--panel)}
+#settings{display:none;position:absolute;right:14px;top:56px;z-index:10;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:14px;width:290px;box-shadow:0 10px 30px rgba(0,0,0,.5)}
+#settings.open{display:block}#settings label{display:flex;justify-content:space-between;align-items:center;gap:10px;margin:8px 0}
+#settings input[type=number],#settings select{background:#0f1218;color:var(--tx);border:1px solid var(--line);border-radius:6px;padding:4px 6px;width:70px}
+#settings small{color:var(--mut);display:block;margin-top:8px}
+@media(max-width:700px){header{gap:6px;padding:8px}.ttl b{font-size:12px}.price{font-size:14px}.ic{padding:5px 7px;font-size:12px}body.chart #chat{max-width:100%}body.chart #chartwrap{position:absolute;inset:65px 0 0;z-index:5;background:var(--bg)}}
+</style>
+</head>
+<body>
+<header>
+<div class="logo">₿</div>
+<div class="ttl"><b>BTC · SMC-агент</b><span><i class="dot" id="dot"></i><span id="conn">подключаюсь…</span></span></div>
+<div class="sp"></div><div class="price" id="price">—</div><div class="chip" id="biasChip">1ч: —</div>
+<button class="ic" id="bStatus">Статус</button><button class="ic" id="bChart">📈 График</button><button class="ic" id="bSettings">⚙</button>
+<div id="settings">
+<label>Мин. качество (0–5)<select id="cScore"><option>0</option><option>1</option><option>2</option><option>3</option><option>4</option><option>5</option></select></label>
+<label>Мин. RR <input type="number" id="cRR" min="1" max="10" step="0.1"></label>
+<label>Только по направлению 1ч <input type="checkbox" id="cBias"></label>
+<label>Sweep только в Kill Zones <input type="checkbox" id="cKZ"></label>
+<label>🔔 Звук при входе <input type="checkbox" id="cSound"></label>
+<label>Уведомления браузера <input type="checkbox" id="cNotify"></label>
+<small>Источник данных: Bitstamp BTC/USD.<br>График: TradingView BITSTAMP:BTCUSD.<br><br>Kill Zones UTC: 07:00–10:00 и 12:30–16:00.<br>Азия: 00:00–08:00 UTC.</small>
+</div>
+</header>
+<main><section id="chat"><div id="log"></div><footer><span id="upd">—</span><span class="sp"></span><span>Только оповещения, сделки не совершаются</span></footer></section><section id="chartwrap"><div id="tvchart"></div></section></main>
+<script>
+(() => {
+'use strict';
+const SYMBOL='btcusd', API='https://www.bitstamp.net/api/v2';
+const MS={m5:300000,m15:900000,h1:3600000,d1:86400000};
+const BIAS_LEN=3,LIQ_LEN=3,MSS_LEN=2,EQ_TOL=.15,SLBUF=.1,IMPULSE=1,EXPIRY=24,OB_LB=10,DR_LB=96;
+const BASE_TITLE=document.title;
+const store={get(k,d){try{const v=localStorage.getItem(k);return v?JSON.parse(v):d}catch(e){return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
+const cfg=Object.assign({minScore:3,minRR:2,onlyBias:true,kz:false,sound:false,notify:false},store.get('cfg',{}));
+const $=id=>document.getElementById(id);
+const fmt=x=>(x===undefined||isNaN(x))?'—':(+x).toLocaleString('ru-RU',{maximumFractionDigits:2});
+const biasWord=d=>d===1?'бычье (вверх)':d===-1?'медвежье (вниз)':'нейтральное';
+const hhmm=d=>d.toLocaleTimeString('ru-RU',{hour:'2-digit',minute:'2-digit'});
+function inKZ(t){const d=new Date(t),m=d.getUTCHours()*60+d.getUTCMinutes();return(m>=420&&m<600)||(m>=750&&m<960)}
+function isPivotHigh(cs,j,len){for(let m=j-len;m<=j+len;m++){if(m===j)continue;if(m<j?cs[m].h>cs[j].h:cs[m].h>=cs[j].h)return false}return true}
+function isPivotLow(cs,j,len){for(let m=j-len;m<=j+len;m++){if(m===j)continue;if(m<j?cs[m].l<cs[j].l:cs[m].l<=cs[j].l)return false}return true}
+function idxAt(cs,ms,t){let lo=0,hi=cs.length-1,r=-1;while(lo<=hi){const mid=(lo+hi)>>1;if(cs[mid].t+ms<=t){r=mid;lo=mid+1}else hi=mid-1}return r}
+function minAbove(thr,arr){let r=NaN;for(const x of arr)if(!isNaN(x)&&x>=thr&&(isNaN(r)||x<r))r=x;return r}
+function maxBelow(thr,arr){let r=NaN;for(const x of arr)if(!isNaN(x)&&x<=thr&&(isNaN(r)||x>r))r=x;return r}
+function nearest(price,arr,above){const v=arr.filter(x=>!isNaN(x)&&(above?x>price:x<price));return v.length?(above?Math.min(...v):Math.max(...v)):NaN}
+async function apiFetch(url){
+ const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),20000);
+ try{
+  // GitHub Pages is static hosting; route public Bitstamp GET requests through a CORS proxy
+  // so Safari can read the response from this site's origin.
+  const proxyUrl='https://proxy.cors.dev/'+url;
+  const r=await fetch(proxyUrl,{cache:'no-store',signal:controller.signal});
+  if(!r.ok)throw Error('Ошибка API/прокси HTTP '+r.status);
+  return await r.json();
+ }finally{clearTimeout(timer)}
+}
+async function klines(interval,limit){
+ const steps={'5m':300,'15m':900,'1h':3600,'1d':86400},step=steps[interval];
+ if(!step)throw Error('Неизвестный таймфрейм '+interval);
+ const url=new URL(`${API}/ohlc/${SYMBOL}/`);
+ url.searchParams.set('step',step);url.searchParams.set('limit',Math.min(limit,1000));
+ const json=await apiFetch(url.toString());
+ if(!json.data||!json.data.ohlc)throw Error('Bitstamp не вернул свечи');
+ return json.data.ohlc.map(x=>({t:Number(x.timestamp)*1000,o:+x.open,h:+x.high,l:+x.low,c:+x.close})).sort((a,b)=>a.t-b.t);
+}
+async function getTicker(){const j=await apiFetch(`${API}/ticker/${SYMBOL}/`),p=Number(j.last);if(!Number.isFinite(p)||p<=0)throw Error('Некорректная цена Bitstamp');return p}
+let c5=[],m15=[],h1=[],d1=[],biasArr=[],liqArr=[],live=NaN;
+function computeBias(cs,len){const out=new Array(cs.length).fill(0);let lastH=NaN,lastL=NaN,dir=0;for(let i=0;i<cs.length;i++){const j=i-len;if(j>=len){if(isPivotHigh(cs,j,len))lastH=cs[j].h;if(isPivotLow(cs,j,len))lastL=cs[j].l}if(!isNaN(lastH)&&cs[i].c>lastH)dir=1;else if(!isNaN(lastL)&&cs[i].c<lastL)dir=-1;out[i]=dir}return out}
+function computeLiq(cs,len){const out=[];let a1=NaN,a2=NaN,b1=NaN,b2=NaN,atr=NaN;for(let i=0;i<cs.length;i++){const j=i-len;if(j>=len){if(isPivotHigh(cs,j,len)){a2=a1;a1=cs[j].h}if(isPivotLow(cs,j,len)){b2=b1;b1=cs[j].l}}const tr=i===0?cs[i].h-cs[i].l:Math.max(cs[i].h-cs[i].l,Math.abs(cs[i].h-cs[i-1].c),Math.abs(cs[i].l-cs[i-1].c));atr=isNaN(atr)?tr:(i<14?(atr*i+tr)/(i+1):(atr*13+tr)/14);out.push({h1:a1,h2:a2,l1:b1,l2:b2,atr})}return out}
+function rebuildHTF(){biasArr=computeBias(h1,BIAS_LEN);liqArr=computeLiq(m15,LIQ_LEN)}
+
+function pivots(cs, len=2){
+ const highs=[], lows=[];
+ for(let i=len;i<cs.length-len;i++){
+  let ph=true,pl=true;
+  for(let j=i-len;j<=i+len;j++){
+   if(j===i)continue;
+   if(cs[j].h>=cs[i].h)ph=false;
+   if(cs[j].l<=cs[i].l)pl=false;
+  }
+  if(ph)highs.push({p:cs[i].h,t:cs[i].t,i});
+  if(pl)lows.push({p:cs[i].l,t:cs[i].t,i});
+ }
+ return {highs,lows};
+}
+function structureOf(cs,len=2){
+ if(cs.length<2*len+12)return {dir:0,label:'недостаточно истории',highs:[],lows:[]};
+ const p=pivots(cs,len), hs=p.highs.slice(-3), ls=p.lows.slice(-3);
+ if(hs.length<2||ls.length<2)return {dir:0,label:'структура ещё формируется',highs:hs,lows:ls};
+ const h1=hs.at(-2).p,h2=hs.at(-1).p,l1=ls.at(-2).p,l2=ls.at(-1).p;
+ const hh=h2>h1,lh=h2<h1,hl=l2>l1,ll=l2<l1;
+ const dir=hh&&hl?1:lh&&ll?-1:0;
+ const label=dir===1?'восходящая: HH + HL':dir===-1?'нисходящая: LH + LL':'смешанная: максимумы и минимумы не подтверждают одно направление';
+ return {dir,label,highs:hs,lows:ls,hh,hl,ll,lh};
+}
+function emaLast(cs,n){
+ if(cs.length<n)return NaN;
+ const k=2/(n+1);let e=cs.slice(0,n).reduce((a,x)=>a+x.c,0)/n;
+ for(let i=n;i<cs.length;i++)e=cs[i].c*k+e*(1-k);
+ return e;
+}
+function rsiLast(cs,n=14){
+ if(cs.length<n+1)return NaN;
+ let gain=0,loss=0;
+ for(let i=cs.length-n;i<cs.length;i++){const d=cs[i].c-cs[i-1].c;if(d>0)gain+=d;else loss-=d}
+ if(loss===0)return 100;
+ return 100-100/(1+gain/loss);
+}
+function atrLast(cs,n=14){
+ if(cs.length<n+1)return NaN;
+ const tr=[];
+ for(let i=cs.length-n;i<cs.length;i++)tr.push(Math.max(cs[i].h-cs[i].l,Math.abs(cs[i].h-cs[i-1].c),Math.abs(cs[i].l-cs[i-1].c)));
+ return tr.reduce((a,b)=>a+b,0)/tr.length;
+}
+function candleBreak(cs, level, dir, lookback=4){
+ if(!Number.isFinite(level)||cs.length<2)return null;
+ const from=Math.max(1,cs.length-lookback);
+ for(let i=from;i<cs.length;i++){
+  const prev=cs[i-1],cur=cs[i];
+  if(dir===1&&prev.c<=level&&cur.c>level)return {dir:1,level,time:cur.t,close:cur.c};
+  if(dir===-1&&prev.c>=level&&cur.c<level)return {dir:-1,level,time:cur.t,close:cur.c};
+ }
+ return null;
+}
+function detectSweeps(bars, pools, atr){
+ const tol=Math.max((atr||0)*0.06,0.5), found=[];
+ const from=Math.max(0,bars.length-12);
+ for(let i=from;i<bars.length;i++){
+  const c=bars[i];
+  for(const p of pools.highs){
+   if(c.h>p.p+tol&&c.c<p.p)found.push({dir:-1,level:p.p,time:c.t,kind:'верхняя ликвидность снята: фитиль выше уровня, закрытие ниже'});
+   else if(c.c>p.p+tol)found.push({dir:1,level:p.p,time:c.t,kind:'верхний уровень пробит закрытием'});
+  }
+  for(const p of pools.lows){
+   if(c.l<p.p-tol&&c.c>p.p)found.push({dir:1,level:p.p,time:c.t,kind:'нижняя ликвидность снята: фитиль ниже уровня, закрытие выше'});
+   else if(c.c<p.p-tol)found.push({dir:-1,level:p.p,time:c.t,kind:'нижний уровень пробит закрытием'});
+  }
+ }
+ return found.sort((x,y)=>y.time-x.time)[0]||null;
+}
+function fmtLevel(level){return Number.isFinite(level)?fmt(level):'не определён'}
+function marketRead(){
+ const price=Number.isFinite(live)?live:c5.at(-1)?.c;
+ const s1=structureOf(h1,3),s15=structureOf(m15,2),s5=structureOf(c5,2);
+ const atr5v=atrLast(c5,14),atr15=atrLast(m15,14);
+ const e20=emaLast(m15,20),e50=emaLast(m15,50),rsi=rsiLast(m15,14);
+ const last5=c5.at(-1),prev5=c5.at(-2);
+ const last15=m15.at(-1);
+ const p1=pivots(h1,3),p15=pivots(m15,2),p5=pivots(c5,2);
+ const prevDay=d1.length>1?d1.at(-2):null;
+ const pools={
+  highs:[
+   ...p15.highs.slice(-5).map(x=>({p:x.p,t:x.t,tf:'15м'})),
+   ...p1.highs.slice(-3).map(x=>({p:x.p,t:x.t,tf:'1ч'})),
+   ...(prevDay?[{p:prevDay.h,t:prevDay.t,tf:'PDH'}]:[])
+  ],
+  lows:[
+   ...p15.lows.slice(-5).map(x=>({p:x.p,t:x.t,tf:'15м'})),
+   ...p1.lows.slice(-3).map(x=>({p:x.p,t:x.t,tf:'1ч'})),
+   ...(prevDay?[{p:prevDay.l,t:prevDay.t,tf:'PDL'}]:[])
+  ]
+ };
+ const nearestHigh=pools.highs.filter(x=>x.p>price).sort((a,b)=>a.p-b.p)[0];
+ const nearestLow=pools.lows.filter(x=>x.p<price).sort((a,b)=>b.p-a.p)[0];
+ const sweep=detectSweeps(c5,pools,atr5v);
+ const bullBreak=candleBreak(c5,p5.highs.at(-1)?.p,1,5);
+ const bearBreak=candleBreak(c5,p5.lows.at(-1)?.p,-1,5);
+ const bos=bullBreak&&(!bearBreak||bullBreak.time>bearBreak.time)?bullBreak:bearBreak;
+ const range=m15.slice(-48);
+ const rangeHigh=range.length?Math.max(...range.map(x=>x.h)):NaN;
+ const rangeLow=range.length?Math.min(...range.map(x=>x.l)):NaN;
+ const rangePos=Number.isFinite(rangeHigh-rangeLow)&&rangeHigh>rangeLow?(price-rangeLow)/(rangeHigh-rangeLow):0.5;
+ const location=rangePos>=.7?'верхняя треть диапазона (premium)':rangePos<=.3?'нижняя треть диапазона (discount)':'середина диапазона';
+ const emaState=Number.isFinite(e20)&&Number.isFinite(e50)?(e20>e50?'EMA20 выше EMA50':e20<e50?'EMA20 ниже EMA50':'EMA20 и EMA50 рядом'):'EMA недостаточно данных';
+ const rsiState=!Number.isFinite(rsi)?'RSI недоступен':rsi>=70?'RSI перекуплен':rsi<=30?'RSI перепродан':rsi>=55?'RSI показывает положительный импульс':rsi<=45?'RSI показывает отрицательный импульс':'RSI в нейтральной зоне';
+ const rangeState=rangePos>=.7?'Цена торгуется близко к верхней границе локального диапазона. Покупать здесь без пробоя/ретеста рискованно.':rangePos<=.3?'Цена находится в нижней части диапазона. Продажа по рынку здесь может быть запоздалой.':'Цена находится внутри диапазона; преимущество зависит от реакции на ближайшие границы.';
+ let bull=0,bear=0;
+ const add=(d,w)=>{if(d===1)bull+=w;else if(d===-1)bear+=w};
+ add(s1.dir,3);add(s15.dir,2);add(s5.dir,1);
+ if(Number.isFinite(e20)&&Number.isFinite(e50))add(e20>e50?1:e20<e50?-1:0,1);
+ if(bos)add(bos.dir,2);
+ if(sweep)add(sweep.dir,2);
+ if(rangePos<=.3)bull+=.5;
+ if(rangePos>=.7)bear+=.5;
+ const diff=bull-bear;
+ const htf=s1.dir!==0&&s1.dir===s15.dir;
+ const ltf=s5.dir!==0&&s5.dir===s1.dir;
+ const sweepConflict=sweep&&s1.dir!==0&&sweep.dir!==s1.dir;
+ const score=Math.abs(diff);
+ let phase='баланс / диапазон';
+ if(htf&&ltf&&score>=5&&!sweepConflict)phase=s1.dir===1?'восходящий тренд подтверждён на трёх ТФ':'нисходящий тренд подтверждён на трёх ТФ';
+ else if(s1.dir!==0&&s15.dir===-s1.dir)phase='коррекция против часового контекста';
+ else if(sweep&&sweep.dir===1)phase='возможный бычий разворот после снятия нижней ликвидности';
+ else if(sweep&&sweep.dir===-1)phase='возможный медвежий разворот после снятия верхней ликвидности';
+ else if(s1.dir!==0)phase='направление 1ч есть, но младшие ТФ не подтвердили продолжение';
+ let decision='НЕЙТРАЛЬНО — сделки нет';
+ let dir=0;
+ if(htf&&ltf&&score>=5&&!sweepConflict){
+  dir=s1.dir;
+  decision=dir===1?'ЛОНГ-СЦЕНАРИЙ ПОДТВЕРЖДЁН':'ШОРТ-СЦЕНАРИЙ ПОДТВЕРЖДЁН';
+ }
+ const reasons=[];
+ reasons.push(`1ч: ${s1.label}`);
+ reasons.push(`15м: ${s15.label}`);
+ reasons.push(`5м: ${s5.label}`);
+ reasons.push(`${emaState}; ${rsiState}`);
+ if(bos)reasons.push(`последний структурный пробой: ${bos.dir===1?'вверх':'вниз'} через ${fmt(bos.level)}`);
+ else reasons.push('свежего подтверждённого BOS на 5м нет');
+ if(sweep)reasons.push(`${sweep.kind} на ${fmt(sweep.level)}`);
+ else reasons.push('за последние 12 закрытых 5м свечей снятие подтверждённых swing-уровней не обнаружено');
+ const lines=[
+  {l:'Ситуация сейчас:',v:phase},
+  {l:'Решение:',v:decision},
+  {l:'Структура рынка:',v:`1ч — ${s1.label}; 15м — ${s15.label}; 5м — ${s5.label}`},
+  {l:'Ликвидность сверху:',v:nearestHigh?`${fmt(nearestHigh.p)} (${nearestHigh.tf}); ${sweep&&sweep.level===nearestHigh.p?sweep.kind:'уровень пока не снят'}`:'значимый ближайший уровень не найден'},
+  {l:'Ликвидность снизу:',v:nearestLow?`${fmt(nearestLow.p)} (${nearestLow.tf}); ${sweep&&sweep.level===nearestLow.p?sweep.kind:'уровень пока не снят'}`:'значимый ближайший уровень не найден'},
+  {l:'Последнее событие ликвидности:',v:sweep?`${sweep.kind} · ${fmt(sweep.level)} · ${hhmm(new Date(sweep.time))}`:'подтверждённого sweep нет'},
+  {l:'Положение цены:',v:location},
+  {l:'Импульс:',v:`${emaState}; ${rsiState}; RSI ${Number.isFinite(rsi)?rsi.toFixed(1):'н/д'}`},
+  {l:'Что важно дальше:',v:dir===1?'сценарий ослабнет, если цена потеряет последний подтверждённый 5м higher low; ближайшая задача — удержать поддержку и обновить локальный максимум':dir===-1?'сценарий ослабнет, если цена вернётся выше последнего подтверждённого 5м lower high; ближайшая задача — удержать сопротивление и обновить локальный минимум':s1.dir===1?'для лонга нужно увидеть удержание последнего 15м higher low и подтверждённое обновление 5м swing high; шорт пока не подтверждён':s1.dir===-1?'для шорта нужно увидеть удержание последнего 15м lower high и подтверждённое обновление 5м swing low; лонг пока не подтверждён':'нужно дождаться выхода из диапазона и закрепления; внутри диапазона направление не имеет достаточного преимущества'},
+  {l:'Почему такое решение:',v:`покупатели ${bull.toFixed(1)} балла против продавцов ${bear.toFixed(1)}; ${rangeState}`}
+ ];
+ const meta=`Bitstamp BTC/USD · ${fmt(price)} · свечи только закрытые · расчёт ${new Date().toLocaleTimeString('ru-RU')}`;
+ return {kind:dir===1?'long':dir===-1?'short':'info',dir,lines,verdict:decision,meta,signature:[
+  phase,decision,s1.label,s15.label,s5.label,
+  sweep?sweep.kind+':'+sweep.level:'no-sweep',
+  bos?bos.dir+':'+bos.level:'no-bos',
+  nearestHigh?nearestHigh.p:'',nearestLow?nearestLow.p:'',location
+ ].join('|')};
+}
+let lastMarketSignature='';
+function statusMsg(){return marketRead()}
+function publishMarketRead(){
+ const m=marketRead();
+ // Only publish when the market state changes materially, not just because price ticks.
+ if(m.signature!==lastMarketSignature){
+  lastMarketSignature=m.signature;
+  addMsg(m);
+ }
+}
+
+const log=$('log');let msgs=store.get('msgs',[]);
+function esc(s){return String(s).replace(/[&<>"]/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[ch]))}
+function renderMsg(m){const d=document.createElement('div');d.className='msg '+(m.dir===1?'long ':m.dir===-1?'short ':'')+m.kind;let h=`<span class="time">${esc(m.time)}</span>`;for(const r of m.lines)h+=`<div class="row"><span class="lb">${esc(r.l)}</span> <b>${esc(r.v)}</b></div>`;if(m.verdict)h+=`<div class="verdict">${esc(m.verdict)}</div>`;if(m.meta)h+=`<div class="meta">${esc(m.meta)}</div>`;d.innerHTML=h;log.appendChild(d);log.scrollTop=log.scrollHeight}
+function addMsg(m){m.time=hhmm(new Date());msgs.push(m);msgs=msgs.slice(-150);store.set('msgs',msgs);renderMsg(m);if(m.kind==='entry'){beep();notify(`${m.verdict} BTC/USD`,m.lines[2].v+' · '+m.meta);if(document.hidden)document.title=(m.dir===1?'🟢 ':'🔴 ')+m.verdict+' BTC/USD'}else if(m.kind==='sweep')notify(`Sweep BTC/USD: ${m.verdict}`,m.lines[1].v)}
+function info(text){addMsg({kind:'info',lines:[{l:'',v:text}]})}
+window.addEventListener('focus',()=>{document.title=BASE_TITLE});
+
+let actx;
+function beep(){if(!cfg.sound)return;try{actx=actx||new(window.AudioContext||window.webkitAudioContext)();const o=actx.createOscillator(),g=actx.createGain();o.connect(g);g.connect(actx.destination);o.frequency.value=880;g.gain.value=.08;o.start();o.stop(actx.currentTime+.25)}catch(e){}}
+function notify(title,body){if(cfg.notify&&'Notification'in window&&Notification.permission==='granted'){try{new Notification(title,{body})}catch(e){}}}
+function setConn(ok,text){$('dot').className='dot '+(ok?'ok':'err');$('conn').textContent=text}
+function updateHeader(){ $('price').textContent=isNaN(live)?'—':fmt(live);const b=h1.length?structureOf(h1,3).dir:0,chip=$('biasChip');chip.textContent='1ч: '+(b===1?'бычье ▲':b===-1?'медвежье ▼':'нейтрально');chip.className='chip '+(b===1?'up':b===-1?'down':'');$('upd').textContent='Обновлено '+new Date().toLocaleTimeString('ru-RU')}
+async function init(){
+ const [a,b,c,d,price]=await Promise.all([klines('5m',1000),klines('15m',500),klines('1h',500),klines('1d',10),getTicker()]);
+ const now=Date.now();
+ c5=a.filter(x=>x.t+MS.m5<=now);m15=b.filter(x=>x.t+MS.m15<=now);h1=c.filter(x=>x.t+MS.h1<=now);d1=d.filter(x=>x.t+MS.d1<=now);
+ if(c5.length<100||m15.length<20||h1.length<20)throw Error('Недостаточно исторических свечей');
+ live=price;rebuildHTF();lastMarketSignature='';updateHeader();
+}
+let connErr=false,polling=false;
+async function poll(){
+ if(polling)return;polling=true;
+ try{
+  const [a,price]=await Promise.all([klines('5m',10),getTicker()]);live=price;
+  const closed=a.filter(x=>x.t+MS.m5<=Date.now()),lastT=c5[c5.length-1].t,fresh=closed.filter(x=>x.t>lastT);
+  if(fresh.length){
+   if(fresh[0].t>lastT+MS.m5){await init();info('Данные восстановлены после пропуска свечей. История пересчитана.');publishMarketRead()}
+   else{
+    const [b,c,d]=await Promise.all([klines('15m',500),klines('1h',500),klines('1d',10)]);
+    m15=b.filter(x=>x.t+MS.m15<=Date.now());h1=c.filter(x=>x.t+MS.h1<=Date.now());d1=d.filter(x=>x.t+MS.d1<=Date.now());rebuildHTF();
+    for(const x of fresh)if(x.t>c5[c5.length-1].t)c5.push(x);
+    publishMarketRead();
+   }
+  }
+  if(connErr){connErr=false;info('Связь с Bitstamp восстановлена.')}
+  setConn(true,'BITSTAMP BTC/USD · онлайн');updateHeader();
+ }catch(e){console.error('Bitstamp:',e);setConn(false,'нет связи, повторяю…');if(!connErr){connErr=true;info('Ошибка подключения к Bitstamp. Проверяю соединение и повторяю запрос.')}}
+ finally{polling=false;setTimeout(poll,5000)}
+}
+async function start(){
+ if(msgs.length){msgs.forEach(renderMsg);const s=document.createElement('div');s.className='sep';s.textContent='— новая сессия —';log.appendChild(s)}
+ try{await init();setConn(true,'BITSTAMP BTC/USD · онлайн');info('Подключение к Bitstamp установлено. Ниже — разбор текущей структуры, ликвидности и импульса.');publishMarketRead();poll()}
+ catch(e){console.error(e);setConn(false,'нет связи');connErr=true;info('Не удалось получить данные Bitstamp через публичный CORS-маршрут. Проверь интернет и обнови страницу.');setTimeout(retryInit,10000)}
+}
+async function retryInit(){try{await init();connErr=false;setConn(true,'BITSTAMP BTC/USD · онлайн');info('Связь с Bitstamp восстановлена. История и структура обновлены.');publishMarketRead();poll()}catch(e){console.error(e);setTimeout(retryInit,10000)}}
+let chartLoaded=false;
+$('bChart').onclick=()=>{
+ const on=document.body.classList.toggle('chart');$('bChart').classList.toggle('on',on);
+ if(on&&!chartLoaded){chartLoaded=true;const s=document.createElement('script');s.src='https://s3.tradingview.com/tv.js';s.onload=()=>{try{new TradingView.widget({autosize:true,symbol:'BITSTAMP:BTCUSD',interval:'5',timezone:'Etc/UTC',theme:'dark',style:'1',locale:'ru',allow_symbol_change:false,container_id:'tvchart',hide_side_toolbar:false,withdateranges:true,details:true,hotlist:false,calendar:false,studies:[]})}catch(e){console.error(e);$('tvchart').textContent='Ошибка загрузки TradingView'}};s.onerror=()=>$('tvchart').textContent='Не удалось загрузить TradingView';document.head.appendChild(s)}
+};
+$('bStatus').onclick=()=>{if(c5.length)addMsg(statusMsg())};
+$('bSettings').onclick=()=>$('settings').classList.toggle('open');
+function loadCfgUI(){$('cScore').value=cfg.minScore;$('cRR').value=cfg.minRR;$('cBias').checked=cfg.onlyBias;$('cKZ').checked=cfg.kz;$('cSound').checked=cfg.sound;$('cNotify').checked=cfg.notify}
+function saveCfgUI(){cfg.minScore=+$('cScore').value;cfg.minRR=Math.max(1,+$('cRR').value||2);cfg.onlyBias=$('cBias').checked;cfg.kz=$('cKZ').checked;cfg.sound=$('cSound').checked;cfg.notify=$('cNotify').checked;store.set('cfg',cfg)}
+['cScore','cRR','cBias','cKZ'].forEach(id=>$(id).onchange=saveCfgUI);
+$('cSound').onchange=()=>{saveCfgUI();if(cfg.sound)beep()};
+$('cNotify').onchange=()=>{
+ if($('cNotify').checked&&'Notification'in window&&Notification.permission!=='granted')Notification.requestPermission().then(p=>{if(p!=='granted')$('cNotify').checked=false;saveCfgUI()});
+ else saveCfgUI();
+};
+loadCfgUI();start();
+})();
+</script>
+</body>
+</html>
